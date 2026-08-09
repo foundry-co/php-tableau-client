@@ -1,0 +1,42 @@
+{
+    "name": "foundry-co/tableau-api",
+    "description": "A framework-agnostic PHP client for the Tableau Server / Tableau Cloud REST API, built on Guzzle.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["tableau", "rest-api", "sdk", "laravel", "guzzle"],
+    "require": {
+        "php": "^8.4",
+        "guzzlehttp/guzzle": "^7.8"
+    },
+    "require-dev": {
+        "illuminate/support": "^10.0|^11.0|^12.0",
+        "orchestra/testbench": "^8.0|^9.0|^10.0",
+        "phpunit/phpunit": "^10.0|^11.0"
+    },
+    "suggest": {
+        "illuminate/support": "Required if you want to use the Laravel service provider, facade, and config integration.",
+        "illuminate/contracts": "Required if you want to use the Laravel service provider, facade, and config integration."
+    },
+    "autoload": {
+        "psr-4": {
+            "FoundryCo\\TableauApi\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FoundryCo\\TableauApi\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "FoundryCo\\TableauApi\\Laravel\\TableauServiceProvider"
+            ],
+            "aliases": {
+                "Tableau": "FoundryCo\\TableauApi\\Laravel\\Tableau"
+            }
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
