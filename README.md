@@ -23,7 +23,7 @@ composer require foundry-co/tableau-api
 ```php
 use FoundryCo\TableauApi\TableauClient;
 
-$tableau = TableauClient::make([
+$tableau = new TableauClient([
     'server_url' => 'https://tableau.example.com',
     'site_content_url' => 'marketing',   // '' for the Default site
     'token_name' => 'my-personal-access-token-name',
@@ -39,10 +39,23 @@ foreach ($tableau->projects()->list() as $project) {
 $tableau->signOut();
 ```
 
+A [Connected App](#obtaining-your-tableau-credentials) is also supported, and preferred for server-to-server integrations:
+
+```php
+$tableau = new TableauClient([
+    'server_url' => 'https://tableau.example.com',
+    'connected_app_client_id' => 'client-id',
+    'connected_app_secret_id' => 'secret-id',
+    'connected_app_secret_value' => 'secret-value',
+    'connected_app_user' => 'service-account@example.com',
+    'connected_app_scopes' => ['tableau:content:read', 'tableau:content:write'],
+]);
+```
+
 Username/password sign-in is also supported (Tableau is deprecating this for most deployments, but it's still available where enabled):
 
 ```php
-$tableau = TableauClient::make([
+$tableau = new TableauClient([
     'server_url' => 'https://tableau.example.com',
     'username' => 'alice',
     'password' => 'secret',
@@ -69,6 +82,71 @@ $tableau = new TableauClient($config, new GuzzleClient());
 
 If you don't pass a Guzzle client, `TableauClient` builds one for you from the `TableauConfig` (base URL, timeout, SSL verification, user agent).
 
+## Obtaining your Tableau credentials
+
+**Server URL** — the base address of your Tableau pod, with no trailing path. For Tableau Cloud, this is `https://<pod>.online.tableau.com` — the `<pod>` is visible in your browser's address bar after logging in (e.g. `10ay`, `us-east-1`, `prod-uk-a`). For Tableau Server, it's whatever internal hostname your admin gave you, e.g. `https://tableau.internal.example.com`.
+
+**Site** — the `contentUrl` segment identifying your site, visible in the browser URL as `.../#/site/<this-part>/...`. If you're on the server's Default site, this is an empty string.
+
+**Connected App (Direct Trust)** — the recommended option for a server-to-server integration like this one, since it doesn't tie authentication to one person's account and doesn't expire from inactivity the way a PAT does:
+1. As a site or server admin, go to **Settings → Connected Apps** in Tableau.
+2. Click **New Connected App** → choose **Direct Trust**, give it a name, and save. Tableau generates a **Client ID** — copy it into `TABLEAU_CONNECTED_APP_CLIENT_ID`.
+3. On the same Connected App, click **Generate new secret**. Tableau shows a **Secret ID** and **Secret Value** exactly once — copy them into `TABLEAU_CONNECTED_APP_SECRET_ID` and `TABLEAU_CONNECTED_APP_SECRET_VALUE`.
+4. Connected Apps authenticate *as* a specific user (there's no separate "service account" identity) — set `TABLEAU_CONNECTED_APP_USER` to the value described below, for the Tableau user whose permissions the integration should run under. Skip this if you'll supply the user dynamically at runtime instead (see [Impersonating a dynamic user](#impersonating-a-dynamic-user) below).
+5. Under the Connected App's **Access** settings, restrict which domains/projects it can reach if desired, and confirm it's **Enabled**.
+6. The client builds and signs the required JWT itself via [`firebase/php-jwt`](https://github.com/firebase/php-jwt) (HS256, `kid` = Secret ID, `sub` = the user).
+
+**What value goes in `connected_app_user` / the `sub` claim** — it must be the Tableau **username** exactly as Tableau has it stored for that user, *not* their display name:
+- **Tableau Cloud**: this is the user's email address.
+- **Tableau Server**: it's the login name from your identity provider — for local auth that's whatever username was set when the account was created; for AD/SAML it's typically `DOMAIN\username` or the SAML NameID, depending on how the server's authentication is configured.
+- To check the exact value for a given user: as an admin, go to **Users** on the site, and look at the **Name** column (not "Full Name") in the users table — that's the string Tableau expects.
+- A mismatch here doesn't error on JWT signing — it fails at sign-in with an authentication error, since Tableau simply can't find a matching user.
+
+**Personal Access Token** (simpler alternative, tied to one user's account):
+1. Sign in to Tableau in your browser.
+2. Open your account menu (top right) → **My Account Settings**.
+3. Scroll to **Personal Access Tokens** and enter a name for the new token, then click **Create new token**.
+4. Tableau shows the token's secret exactly once — copy it immediately into `TABLEAU_PAT_SECRET`; the token's *name* (what you typed in step 3) goes in `TABLEAU_PAT_NAME`.
+5. PATs expire after 15 consecutive days of inactivity (Tableau Cloud) or per your server's configured policy — if requests start failing with an authentication error, generate a new one.
+
+If neither is available, fall back to `username`/`password` — but note Tableau is phasing this out for Tableau Cloud and it requires the site to allow it.
+
+If more than one of these is configured at once, the client prefers Connected App over PAT over username/password.
+
+**API version** — Tableau's REST API is versioned independently from the product version. Check the [REST API and Resources Versions](https://help.tableau.com/current/api/rest_api/en-us/REST/rest_api_concepts_versions.htm) page for the version matching your server, or query `GET https://<server>/api/metadata/graphql`'s sibling `GET https://<server>/api/-/serverInfo` (no auth required) which returns the server's supported `restApiVersion` directly. `3.24` (the default here) works against any reasonably current Tableau Server/Cloud.
+
+## Impersonating a dynamic user
+
+With a Connected App, the server-level credentials (client id, secret id, secret value) are fixed and belong in config/env — but *who* you're impersonating often isn't known until runtime, e.g. it should be whichever user is logged into your own application. Configure everything except `connected_app_user`/`TABLEAU_CONNECTED_APP_USER`, then call `signInAs()` with the user per-request:
+
+```php
+$tableau = new TableauClient([
+    'server_url' => 'https://tableau.example.com',
+    'connected_app_client_id' => 'client-id',
+    'connected_app_secret_id' => 'secret-id',
+    'connected_app_secret_value' => 'secret-value',
+    // no connected_app_user — supplied dynamically below
+]);
+
+$tableau->signInAs($currentUser->tableau_username);
+
+foreach ($tableau->workbooks()->list() as $workbook) { ... }
+```
+
+`signInAs()` always re-authenticates (it doesn't reuse a previous session), since a different call may need to impersonate a different user than the last one. Pass `scopes` as a second argument to override `connected_app_scopes` per call if needed.
+
+## Session memoization
+
+`signIn()` is memoized: once authenticated, calling it again is a no-op as long as the session hasn't expired, so it's safe to call at the start of every method/request without worrying about extra round trips.
+
+```php
+$tableau->signIn(); // hits the network, authenticates
+$tableau->signIn(); // no-op — session still valid
+$tableau->signIn(force: true); // always re-authenticates
+```
+
+Expiry is tracked from Tableau's `estimatedTimeToExpiration` (falling back to Tableau's default 240-minute session timeout), with a 60-second safety buffer. This memoization is in-memory only and scoped to a single `TableauClient` instance — in a non-persistent runtime (e.g. a typical PHP-FPM/Laravel request), a fresh process still re-authenticates once per request.
+
 ## Laravel integration (optional)
 
 The package auto-discovers `FoundryCo\TableauApi\Laravel\TableauServiceProvider`. Publish the config file:
@@ -81,9 +159,13 @@ Set the relevant `TABLEAU_*` environment variables (see `config/tableau.php`):
 
 ```
 TABLEAU_SERVER_URL=https://tableau.example.com
-TABLEAU_SITE_CONTENT_URL=marketing
-TABLEAU_TOKEN_NAME=my-token-name
-TABLEAU_TOKEN_SECRET=my-token-secret
+TABLEAU_SITE=marketing
+
+# Connected App (preferred) — or use TABLEAU_PAT_NAME/TABLEAU_PAT_SECRET instead
+TABLEAU_CONNECTED_APP_CLIENT_ID=client-id
+TABLEAU_CONNECTED_APP_SECRET_ID=secret-id
+TABLEAU_CONNECTED_APP_SECRET_VALUE=secret-value
+TABLEAU_CONNECTED_APP_USER=service-account@example.com
 ```
 
 Then resolve the client via the container, dependency injection, or the `Tableau` facade:
@@ -103,7 +185,7 @@ class ReportSyncController
 }
 ```
 
-The bound `TableauClient` is a singleton per application lifecycle, so `signIn()` only needs to run once (e.g. in a service boot, middleware, or lazily before first use).
+The bound `TableauClient` is a singleton per application lifecycle, so calling `signIn()` repeatedly (e.g. at the top of every request) is cheap — see [Session memoization](#session-memoization) below.
 
 ## Resources
 
@@ -222,7 +304,7 @@ $mock = new MockHandler([
 
 $http = new GuzzleClient(['handler' => HandlerStack::create($mock)]);
 
-$tableau = TableauClient::make(['server_url' => 'https://tableau.example.com'], $http);
+$tableau = new TableauClient(['server_url' => 'https://tableau.example.com'], $http);
 $tableau->signIn();
 ```
 

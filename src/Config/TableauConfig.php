@@ -17,6 +17,12 @@ final readonly class TableauConfig
         public ?string $tokenSecret = null,
         public ?string $username = null,
         public ?string $password = null,
+        public ?string $connectedAppClientId = null,
+        public ?string $connectedAppSecretId = null,
+        public ?string $connectedAppSecretValue = null,
+        public ?string $connectedAppUser = null,
+        /** @var list<string> */
+        public array $connectedAppScopes = ['tableau:content:read', 'tableau:content:write'],
         public int $timeout = 30,
         public int $connectTimeout = 10,
         public bool $verifySsl = true,
@@ -36,11 +42,16 @@ final readonly class TableauConfig
             tokenSecret: $config['token_secret'] ?? null,
             username: $config['username'] ?? null,
             password: $config['password'] ?? null,
+            connectedAppClientId: $config['connected_app_client_id'] ?? null,
+            connectedAppSecretId: $config['connected_app_secret_id'] ?? null,
+            connectedAppSecretValue: $config['connected_app_secret_value'] ?? null,
+            connectedAppUser: $config['connected_app_user'] ?? null,
+            connectedAppScopes: $config['connected_app_scopes'] ?? ['tableau:content:read', 'tableau:content:write'],
             timeout: (int) ($config['timeout'] ?? 30),
             connectTimeout: (int) ($config['connect_timeout'] ?? 10),
             verifySsl: (bool) ($config['verify_ssl'] ?? true),
-            retryTimes: (int) ($config['retry_times'] ?? 2),
-            retryMilliseconds: (int) ($config['retry_milliseconds'] ?? 250),
+            retryTimes: (int) ($config['max_retries'] ?? 2),
+            retryMilliseconds: (int) ($config['retry_delay_ms'] ?? 250),
             userAgent: $config['user_agent'] ?? 'foundry-co/tableau-api',
         );
     }
@@ -48,6 +59,14 @@ final readonly class TableauConfig
     public function baseApiUrl(): string
     {
         return "{$this->serverUrl}/api/{$this->apiVersion}";
+    }
+
+    public function usesConnectedApp(): bool
+    {
+        return ! empty($this->connectedAppClientId)
+            && ! empty($this->connectedAppSecretId)
+            && ! empty($this->connectedAppSecretValue)
+            && ! empty($this->connectedAppUser);
     }
 
     public function usesPersonalAccessToken(): bool
@@ -70,6 +89,11 @@ final readonly class TableauConfig
             tokenSecret: $this->tokenSecret,
             username: $this->username,
             password: $this->password,
+            connectedAppClientId: $this->connectedAppClientId,
+            connectedAppSecretId: $this->connectedAppSecretId,
+            connectedAppSecretValue: $this->connectedAppSecretValue,
+            connectedAppUser: $this->connectedAppUser,
+            connectedAppScopes: $this->connectedAppScopes,
             timeout: $this->timeout,
             connectTimeout: $this->connectTimeout,
             verifySsl: $this->verifySsl,

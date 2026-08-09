@@ -6,12 +6,14 @@
     "keywords": ["tableau", "rest-api", "sdk", "laravel", "guzzle"],
     "require": {
         "php": "^8.4",
-        "guzzlehttp/guzzle": "^7.8"
+        "guzzlehttp/guzzle": "^7.8",
+        "firebase/php-jwt": "^6.11.2|^7.0"
     },
     "require-dev": {
         "illuminate/support": "^10.0|^11.0|^12.0",
         "orchestra/testbench": "^8.0|^9.0|^10.0",
-        "phpunit/phpunit": "^10.0|^11.0"
+        "phpunit/phpunit": "^10.0|^11.0",
+        "pestphp/pest": "^3.8"
     },
     "suggest": {
         "illuminate/support": "Required if you want to use the Laravel service provider, facade, and config integration.",
@@ -25,7 +27,13 @@
     "autoload-dev": {
         "psr-4": {
             "FoundryCo\\TableauApi\\Tests\\": "tests/"
-        }
+        },
+        "files": [
+            "tests/Support/GuzzleMock.php"
+        ]
+    },
+    "scripts": {
+        "test": "pest"
     },
     "extra": {
         "laravel": {
@@ -38,5 +46,10 @@
         }
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    }
 }

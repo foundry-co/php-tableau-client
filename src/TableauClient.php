@@ -7,6 +7,7 @@ namespace FoundryCo\TableauApi;
 use FoundryCo\TableauApi\Auth\AuthManager;
 use FoundryCo\TableauApi\Auth\AuthResult;
 use FoundryCo\TableauApi\Config\TableauConfig;
+use FoundryCo\TableauApi\Exceptions\TableauException;
 use FoundryCo\TableauApi\Resources\Datasources;
 use FoundryCo\TableauApi\Resources\Favorites;
 use FoundryCo\TableauApi\Resources\Flows;
@@ -33,7 +34,7 @@ use GuzzleHttp\ClientInterface;
  *
  * Basic usage:
  *
- *     $tableau = TableauClient::make([
+ *     $tableau = new TableauClient([
  *         'server_url' => 'https://tableau.example.com',
  *         'site_content_url' => 'marketing',
  *         'token_name' => 'my-token',
@@ -51,17 +52,19 @@ final class TableauClient
 
     private array $resources = [];
 
-    public function __construct(TableauConfig $config, ?ClientInterface $http = null)
-    {
-        $this->connection = new Connection($config, $http);
-        $this->auth = new AuthManager($this->connection);
-    }
-
-    public static function make(array|TableauConfig $config, ?ClientInterface $http = null): self
-    {
+    /**
+     * @param array|TableauConfig $config Either a config array (see config/tableau.php for keys)
+     *                                     or an already-built TableauConfig value object.
+     * @param ClientInterface|null $http Custom Guzzle client; a default one is built from $config if omitted.
+     */
+    public function __construct(
+        array|TableauConfig $config,
+        ?ClientInterface $http = null,
+    ) {
         $config = is_array($config) ? TableauConfig::fromArray($config) : $config;
 
-        return new self($config, $http);
+        $this->connection = new Connection($config, $http);
+        $this->auth = new AuthManager($this->connection);
     }
 
     public function config(): TableauConfig
@@ -69,9 +72,45 @@ final class TableauClient
         return $this->connection->config();
     }
 
-    public function signIn(): AuthResult
+    /**
+     * Sign in, or reuse the current session if one is already active and
+     * unexpired. Pass `force: true` to always re-authenticate.
+     */
+    public function signIn(bool $force = false): AuthResult
     {
-        return $this->auth->signIn();
+        return $this->auth->signIn($force);
+    }
+
+    /**
+     * Sign in via the configured Connected App, impersonating $user instead
+     * of whichever user (if any) is set in `connected_app_user`. Useful when
+     * the server-level Connected App credentials (client id/secret) are
+     * fixed via config/env, but the user to act as is only known at runtime
+     * — e.g. driven by the currently logged-in user of your own application.
+     *
+     * Always re-authenticates (no memoization), since a different call may
+     * need a different user from the previous one.
+     *
+     * @param list<string>|null $scopes Defaults to the configured connected_app_scopes.
+     */
+    public function signInAs(string $user, ?array $scopes = null): AuthResult
+    {
+        $config = $this->config();
+
+        if (empty($config->connectedAppClientId) || empty($config->connectedAppSecretId) || empty($config->connectedAppSecretValue)) {
+            throw new TableauException(
+                'signInAs() requires connected_app_client_id, connected_app_secret_id, and connected_app_secret_value to be configured.',
+            );
+        }
+
+        return $this->auth->signInWithConnectedApp(
+            $config->connectedAppClientId,
+            $config->connectedAppSecretId,
+            $config->connectedAppSecretValue,
+            $user,
+            $scopes ?? $config->connectedAppScopes,
+            $config->siteContentUrl ?? '',
+        );
     }
 
     public function signOut(): void
