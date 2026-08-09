@@ -2,7 +2,7 @@
 
 A modern, framework-agnostic PHP client for the [Tableau Server / Tableau Cloud REST API](https://help.tableau.com/current/api/rest_api/en-us/REST/rest_api.htm).
 
-- **Framework agnostic.** No dependency on a Laravel application — usable in any PHP 8.4+ project.
+- **Framework agnostic.** usable in any PHP 8.4+ project.
 - **Built on Guzzle.** Uses `guzzlehttp/guzzle` directly for HTTP — the only hard dependency.
 - **Optional Laravel integration.** Ships a service provider, facade, and publishable config file for Laravel apps (requires `illuminate/support` + `illuminate/contracts` when used).
 - **Workflow helpers.** Common multi-call Tableau operations (publish-then-refresh, provision-a-user, clone-permissions, refresh-and-wait) are wrapped in single method calls.
