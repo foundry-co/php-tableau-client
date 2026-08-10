@@ -48,7 +48,7 @@ $tableau = new TableauClient([
     'connected_app_secret_id' => 'secret-id',
     'connected_app_secret_value' => 'secret-value',
     'connected_app_user' => 'service-account@example.com',
-    'connected_app_scopes' => ['tableau:content:read', 'tableau:content:write'],
+    'connected_app_scopes' => ['tableau:content:read', 'tableau:permissions:update'],
 ]);
 ```
 
@@ -101,6 +101,21 @@ If you don't pass a Guzzle client, `TableauClient` builds one for you from the `
 - **Tableau Server**: it's the login name from your identity provider — for local auth that's whatever username was set when the account was created; for AD/SAML it's typically `DOMAIN\username` or the SAML NameID, depending on how the server's authentication is configured.
 - To check the exact value for a given user: as an admin, go to **Users** on the site, and look at the **Name** column (not "Full Name") in the users table — that's the string Tableau expects.
 - A mismatch here doesn't error on JWT signing — it fails at sign-in with an authentication error, since Tableau simply can't find a matching user.
+
+**Connected App scopes** — a Connected App JWT is scoped, and there is no generic "write everything" scope; each action needs its own scope from Tableau's [scope reference](https://help.tableau.com/current/online/en-us/connected_apps_scopes.htm). Common ones:
+
+| Operation | Scope(s) |
+|---|---|
+| Read/list workbooks, users, projects, etc. | `tableau:content:read` |
+| Create/update/delete users | `tableau:users:create`, `tableau:users:update`, `tableau:users:delete` (or `tableau:users:*`) |
+| Grant/revoke permissions (`permissions()->grant()`/`revoke()`) | `tableau:permissions:update` |
+| Publish/update data sources | `tableau:datasources:create`, `tableau:datasources:update` |
+| Publish/update workbooks | `tableau:workbooks:create`, `tableau:workbooks:update` |
+| Create/update projects | `tableau:projects:create`, `tableau:projects:update` (or `tableau:projects:*`) |
+
+Request only the scopes your integration actually needs, and add more as you add functionality — Tableau will reject calls with 401s if a needed scope is missing.
+
+> **A 401 (not 403) on an already-authenticated session is very likely a missing-scope issue, not a credentials issue.** Sign-in succeeding proves the client ID/secret/user are valid; a subsequent 401 on a specific endpoint (e.g. `users()->add()` or `permissions()->grant()`) almost always means the JWT's scopes don't cover that action. Add the scope from the table above and retry before assuming anything else is wrong.
 
 **Personal Access Token** (simpler alternative, tied to one user's account):
 1. Sign in to Tableau in your browser.

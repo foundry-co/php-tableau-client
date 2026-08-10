@@ -49,12 +49,22 @@ return [
     | options below if all four values are set. See the README for
     | step-by-step instructions on creating a Connected App.
     |
+    | `connected_app_scopes` must list real Tableau scope names, e.g.
+    | "tableau:content:read,tableau:users:create,tableau:permissions:update".
+    | There is no generic "content:write" scope — writes are scoped per
+    | content type/action (tableau:users:create, tableau:datasources:update,
+    | tableau:permissions:update, etc). A scoped token that's missing the
+    | scope for an endpoint gets a 401 (not 403) even though sign-in
+    | succeeded, which reads like a credentials problem rather than a
+    | missing-scope one. See the README's "Connected App scopes" section
+    | and https://help.tableau.com/current/online/en-us/connected_apps_scopes.htm
+    |
     */
     'connected_app_client_id' => env('TABLEAU_CONNECTED_APP_CLIENT_ID'),
     'connected_app_secret_id' => env('TABLEAU_CONNECTED_APP_SECRET_ID'),
     'connected_app_secret_value' => env('TABLEAU_CONNECTED_APP_SECRET_VALUE'),
     'connected_app_user' => env('TABLEAU_CONNECTED_APP_USER'),
-    'connected_app_scopes' => array_filter(explode(',', (string) env('TABLEAU_CONNECTED_APP_SCOPES', 'tableau:content:read,tableau:content:write'))),
+    'connected_app_scopes' => array_filter(explode(',', (string) env('TABLEAU_CONNECTED_APP_SCOPES', 'tableau:content:read'))),
 
     /*
     |--------------------------------------------------------------------------

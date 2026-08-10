@@ -31,7 +31,8 @@ it('grants capabilities to a user against the correct content-type endpoint', fu
     $body = requestJson($history[0]);
     $grantee = $body['permissions']['granteeCapabilities'][0];
 
-    expect($grantee['user'])->toBe(['id' => 'user-1'])
+    expect(array_keys($body['permissions']))->toBe(['granteeCapabilities'])
+        ->and($grantee['user'])->toBe(['id' => 'user-1'])
         ->and($grantee['capabilities']['capability'])->toBe([
             ['name' => 'Read', 'mode' => 'Allow'],
             ['name' => 'Write', 'mode' => 'Allow'],

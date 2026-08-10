@@ -29,12 +29,6 @@ final class Permissions extends Resource
     {
         return $this->httpPut($this->endpoint($contentType, $contentId), [
             'permissions' => [
-                'capabilities' => [
-                    'capability' => array_map(
-                        static fn (string $name) => ['name' => $name, 'mode' => $mode],
-                        $capabilities,
-                    ),
-                ],
                 'granteeCapabilities' => [[
                     $granteeType => ['id' => $granteeId],
                     'capabilities' => [
