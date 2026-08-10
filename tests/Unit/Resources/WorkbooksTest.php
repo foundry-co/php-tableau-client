@@ -86,3 +86,15 @@ it('triggers an extract refresh and returns the job payload', function () {
     expect($request->getMethod())->toBe('POST')
         ->and((string) $request->getUri())->toContain('/workbooks/wb-1/refresh');
 });
+
+it('fetches a workbook preview image and returns the raw body', function () {
+    $history = [];
+    $workbooks = workbooksResource([['body' => 'FAKE-PNG-BYTES']], $history);
+
+    $image = $workbooks->previewImage('wb-1');
+
+    expect($image)->toBe('FAKE-PNG-BYTES');
+    $request = $history[0]['request'];
+    expect($request->getMethod())->toBe('GET')
+        ->and((string) $request->getUri())->toContain('/workbooks/wb-1/previewImage');
+});

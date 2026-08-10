@@ -73,6 +73,11 @@ final class Workbooks extends Resource
         return $this->httpGet("workbooks/{$workbookId}/content", ['includeExtract' => $includeExtract ? 'true' : 'false'])->body();
     }
 
+    public function previewImage(string $workbookId): string
+    {
+        return $this->httpGet("workbooks/{$workbookId}/previewImage")->body();
+    }
+
     /**
      * Publish a workbook (.twb/.twbx) file. For files at or above ~64MB,
      * Tableau requires chunked uploads — see FileUploads::publishLarge()

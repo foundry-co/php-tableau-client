@@ -38,4 +38,9 @@ final class Views extends Resource
     {
         return $this->httpGet("views/{$viewId}/data", $options)->body();
     }
+
+    public function previewImage(string $workbookId, string $viewId): string
+    {
+        return $this->httpGet("workbooks/{$workbookId}/views/{$viewId}/previewImage")->body();
+    }
 }
